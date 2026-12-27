@@ -255,7 +255,14 @@ function village(x,y,z,s=1,open=false){
    box(0x335949,u,y+3.74*s,z+2.46*s*f,1.24*s,.21*s,.61*s)
    box(0xb34b30,u,y+3.56*s,z+2.51*s*f,.71*s,.18*s,.56*s)
   }
+  // KW-X3. Stone footings and paired inset panels on the closest bays.
+  const frontX3=s>=.8&&Math.abs(x)<15&&z>=-8
+  if(frontX3)cyl(0xb3aa9d,u,y+.546*s,z+2.41*s,.233*s,.162*s,.91,10)
   if(k===2||open)continue
+  if(frontX3)for(const side of [-1,1]){
+   box(0x885339,u+(1+side*.39)*s,y+.842*s,z+2.48*s,.685*s,.49*s,.046*s)
+   box(0xd3ae6c,u+(1+.09*side)*s,y+1.183*s,z+2.51*s,.073*s,.124*s,.051*s)
+  }
   box(0x603623,u+s,y+1.97*s,z+2.4*s,1.77*s,2.93*s,.13*s)
   box(night?0xffcc7c:0xd6ccad,u+s,y+2.26*s,z+2.48*s,1.52*s,1.95*s,.045*s,null,night)
   for(let j=-3;j<=3;j++)box(0x68412c,u+(1+.217*j)*s,y+2.27*s,z+2.512*s,.047*s,2*s,.041*s)
@@ -578,8 +585,35 @@ function teaHedges9(){
  }
 }
 
+function bridgeX3(){
+ const coast=D.slug==='jeonnam',span=coast?8.3:10.6,H=coast?13.7:16.8
+ skyline(-23,.74)
+ box(0x526276,0,3,0,69,.77,2.56)
+ box(0xf8c98c,0,3.39,1.3,69,.102,.09,null,true)
+ box(0xc0ccd2,0,3.79,1.25,69,.06,.063)
+ for(let j=-27;j<=27;j++)box(0x8698a2,j,3.6,1.25,.052,.39,.056)
+ for(const f of [-1,1]){
+  const x=span*f
+  for(let j=0;j<3;j++)box(0x8c9899,x+f*j*7.8,.97,0,j?.87:2,3.32,1.76)
+  for(let side of [-1,1]){
+   const anchor=x+side*(coast?1.55:1.18)
+   line(0xcfd3cb,[anchor,2.53,1.46],[x,H,1.46],.41)
+   for(let i=0;i<8;i++){
+    const c=coast?[0x4ec365,0x25e593,0x3bf9ca,0x41e6cd,0x1ab5dc,0x1a91ce,0x77e5fa,0xbddff8][i]:0xe4eeff
+    const point=t=>[anchor+(x-anchor)*t,2.53+(H-2.53)*t,1.68]
+    line(c,point(i/8),point((i+1)/8),.105,coast||night)
+    const t=.94-i*.033
+    line(coast?0xffdaa1:0xe5dfd3,[anchor+(x-anchor)*t,2.53+(H-2.53)*t,1.44],[x+side*(span*(.97-i*.091)),3.42,1.44],.056,night)
+   }
+  }
+  box(0xdce1dc,x,H+.07,1.46,.49,.41,.49)
+  box(0xff6548,x,H+.375,1.46,.17,.2,.17,null,true)
+ }
+}
+
 function destination(p){
  const model=p.model
+ if(model==='bridge')return bridgeX3()
  if(model==='reeds'){suncheon9();return}
  if(model==='field')teaHedges9()
  detail8(model)
