@@ -41,6 +41,28 @@ function travellingShadow(root,body,chest,head,legs){
 
 const focusX=[50, 50, 50]
 // Articulated walker, in metres. Local forward is -Z; joints are relative to the pelvis.
+// Broken branch outlines remain visible through gaps in the crowns.
+function forks8(x,y,z,size){
+ const P=[],C=[],I=[]
+ for(let j=0;j<7;j++){
+  const a=x+2.399*j,dx=Math.sin(a)*size,dz=Math.cos(a)*size
+  const base=y+size*(.27+.041*j),rad=size*.013
+  for(let f of [-1,1]){
+   const k=P.length/3
+   P.push(x-rad,base,z,x+rad,base,z,x+.118*dx-rad*.48,base+.072*size,z+.118*dz,
+    x+.118*dx+rad*.48,base+.072*size,z+.118*dz,
+    x+.24*dx+.063*f*dz,base+size*(.186+.067*f),z+.24*dz-.063*f*dx)
+   C.push(.033,.024,.016,.091,.063,.044,.054,.032,.022,.114,.082,.066,.107,.07,.05)
+   I.push(k,k+1,k+2,k+1,k+3,k+2,k+2,k+3,k+4)
+  }
+ }
+ const f=sc.userData.limbs8??={P:[],C:[],I:[]},n=f.P.length/3
+ f.P.push(...P);f.C.push(...C);f.I.push(...I.map(k=>k+n))
+}
+function finishForks8(){
+ const f=sc.userData.limbs8
+ if(f){facets(f.P,f.C,f.I);delete sc.userData.limbs8}
+}
 function expeditionWalker(scene,swatch){
  const root=new T.Group(),body=new T.Group(),chest=new T.Group(),headNode=new T.Group()
  scene.add(root);root.add(body);body.add(chest);chest.add(headNode)
@@ -186,22 +208,51 @@ function expeditionWalker(scene,swatch){
   for(let j=0;j<3;j++)bar(chest,0x2b312d,side*.154,.165+j*.058,.21,.018,.016,.147).rotation.z=side*.11
   bar(chest,0x313c3a,side*.096,.09,.28,.018,.12,.018)
  }
+ // Reinforced pockets, storm flap edge, shoulder tabs and a mesh bottle
+ // holder. Fine hardware is batched into the existing rigid trim.
+ if(gl){
+  for(const s of [-1,1]){
+   bar(chest,0x4d5e56,.13*s,.339,.28,.014,.087,.017).rotation.z=.19*s
+   bar(chest,0xd9c58f,.124*s,.378,.294,.043,.019,.014).rotation.y=s*.35
+   bar(chest,0x36403c,.052*s,.317,.284,.107,.013,.016).rotation.z=.066*s
+   bar(chest,0x856643,.011*s,.302,.299,.007,.043,.008).rotation.z=s*.28
+   bar(chest,0x33271d,.098*s,.51,.092,.043,.03,.132).rotation.x=-.25
+   bar(headNode,0x4e4135,.086*s,-.011,-.011,.004,.147,.006).rotation.z=-s*.36
+   for(let k=0;k<4;k++){
+    bar(chest,0xd9c197,s*(.033+k*.017),.314+.002*k,.295,.01,.003,.006)
+   }
+   if(s>0)for(let j=0;j<3;j++)bar(chest,0x273533,.162,.142+.042*j,.207,.088,.014,.009)
+  }
+  for(let f=-1;f<=1;f++)bar(chest,0x344444,.162+f*.028,.184,.211,.008,.103,.011)
+ }
  const castFootprint=travellingShadow(root,body,chest,headNode,rig)
  root.userData.colorize=colors=>parts.forEach(([m,k])=>m.color.set(colors[k]).multiplyScalar(m.userData.bound?1.93:1))
  root.userData.stride=(phase,motion,slope=0)=>{
   const sn=Math.sin(phase),cs=Math.cos(phase)
-  // Two-link leg IK keeps each heel planted throughout stance.
-  body.position.set(.023*sn*motion,.928-.034*sn*sn*motion,0)
-  body.rotation.y=.093*sn*motion;chest.rotation.y=-.17*sn*motion
-  chest.rotation.z=-.036*cs*motion;chest.rotation.x=-.04-.047*motion
-  headNode.rotation.y=.083*sn*motion;headNode.rotation.x=.042
+  // The load transfers over the supporting foot. Project both heel and
+  // toe against the grade, and shorten the step when climbing.
+  const grade=Math.atan(slope),step=motion*Math.max(.21,.343-.42*Math.abs(grade))
+  const stride=step*sn
+  const roll=-.031*cs*motion
+  const rest=.922-.044*sn*sn*motion
+  const back=Math.sqrt(.835**2-stride**2)+.102-Math.abs(slope*stride)
+  body.position.set(-.034*cs*motion,Math.min(rest,back),0)
+  body.rotation.y=.115*sn*motion;body.rotation.z=roll
+  chest.rotation.y=-.219*sn*motion
+  chest.rotation.z=.061*cs*motion;chest.rotation.x=-.054-(.051+.29*grade)*motion
+  headNode.rotation.y=.083*sn*motion;headNode.rotation.x=.057+(.028+.21*grade)*motion
+  headNode.rotation.z=-.021*cs*motion
   for(const {s,thigh,shin,boot,arm,fore} of rig){
-   const stride=sn*s*motion,sw=Math.max(0,cs*s)*motion
-   const reach=.322*stride,high=body.position.y-.1-sw*sw*.138-reach*slope
+   const turn=s*sn*motion,sw=Math.max(0,cs*s)*motion
+   const pitch=.24*turn**3-.26*sw,start=pitch<0?.203:.083
+   const clearance=.102*Math.cos(pitch)+start*Math.abs(Math.sin(pitch))
+   const reach=stride*s,high=body.position.y+s*.097*roll-clearance-sw*sw*.116-reach*slope
    const bend=Math.acos(Math.max(-1,Math.min(1,(high*high+reach*reach-.429**2-.409**2)/(2*.429*.409))))
    thigh.rotation.x=Math.atan2(reach,high)+Math.atan2(.409*Math.sin(bend),.429+.409*Math.cos(bend))
-   shin.rotation.x=-bend;boot.rotation.x=-thigh.rotation.x+bend+slope-.34*sw
-   arm.rotation.x=-.38*stride-.14;fore.rotation.x=.27+motion*.17-.13*stride
+   shin.rotation.x=-bend;boot.rotation.x=-thigh.rotation.x+bend+grade+pitch
+   arm.rotation.x=-.355*turn-.085+.04*cs*s*motion
+   fore.rotation.x=.245+motion*(.215+.17*grade)-.13*turn
+   fore.rotation.y=-s*(.17+.08*sw)
   }
   if(root.visible)castFootprint(slope)
  }
@@ -219,6 +270,7 @@ function curve(z){
 }
 function heightAt(z){
  const s=clamp3((z-10)/trailLength,0,1)
+ if(trail9&&valley&&!waterway)return .29+.68*trail9(s)+.32*climb*(1-Math.cos(s*pi))*.5
  return .29+climb*(1-Math.cos(s*pi))*.5+Math.min(1,Math.abs(climb))*.23*Math.sin(s*3*pi)**2
 }
 const location3=(x,z)=>[curve(z)+x,heightAt(z),z]
@@ -259,7 +311,18 @@ function riverSurface(){
   const u=(x-27)*2.7,v=z*2.24-43
   return [u,-.53+.058*Math.sin(u*.9+v*2)+.04*R(),v,tone,.69+R()*.53]
  },false,21)
- if(gl){lake.material.roughness=.29;lake.material.metalness=.13}
+ if(gl){lake.material.roughness=.29;lake.material.metalness=.13;sc.userData.water8=lake.material}
+ // Short, foreshortened highlights break up the reflections on the water.
+ const P=[],C=[],I=[],tint=new T.Color()
+ for(let j=0;j<(gl?134:47);j++){
+  const z=8+(j*14.711)%53,x=curve(z)+(j%2?1:-1)*(4.61+7.2*Math.abs(Math.sin(j*15.32)))
+  const b=P.length/3,d=.16+.6*Math.abs(Math.cos(j*14.4))
+  P.push(x-d,-.39,z,x,-.392,z+.071,x+d,-.387,z-.15,x+.061,-.381,z-.025)
+  tint.set(night?0x46617a:dusk?0xaf9788:0x71aaac)
+  for(const f of [.58,1.32,.53,.89])C.push(tint.r*f,tint.g*f,tint.b*f)
+  I.push(b,b+1,b+3,b+3,b+1,b+2)
+ }
+ facets(P,C,I,true)
  for(let i=0;i<(gl?960:340);i++){
   const z=R()*73-12,x=(R()-.5)*70,shine=Math.abs(x-9+.12*z)<1+R()*3||night&&site.model==='bridge'&&Math.abs(x+10)<2.2
   if(z>11&&Math.abs(x-curve(z))<3.45)continue
@@ -336,6 +399,7 @@ function sculptRock(x,y,z,w,h,d,c,sharp=false){
  },false,coast||site.model==='falls'?15:3)
 }
 function fir(x,y,z,h,autumn=false){
+ if(gl&&h>3)forks8(x,y,z,h)
  const type=night?3:autumn?1:Math.abs(Math.round(x+z))%2?0:4
  cyl(0x574537,x,y+h*.29,z,h*.026,h*.58,.42,7)
  for(let k=0;k<4;k++){
@@ -527,8 +591,112 @@ function besidePath(){
   }
  }
 }
+// Details use the existing static instance batches.
+function detail8(model){
+ if(model==='bridge'&&D.slug==='busan'){
+  for(let k=-32;k<32;k++){
+   line(0xffefd0,[k,2.24,1.57],[k+.5,3.42,1.57],.078,true)
+   line(0xffefd0,[k+.5,3.42,1.57],[k+1,2.24,1.57],.078,true)
+   if(k%2===0){
+    box(0x6a787a,k,4.26,1.53,.043,1.6,.047)
+    box(0xfed295,k,5.07,1.53,.183,.11,.075,null,true)
+   }
+  }
+  for(let x of [-10,10]){
+   for(let j of [0,1]){
+    box(0xffefd5,x,7.31,1.89-j*3.64,.31,15.25,.38,null,true)
+    box(0xa7afae,x,14.02-j*1.06,0,.4,.44,4.01)
+   }
+   box(0xfff1ca,x,.24,0,1.02,1.09,5.01,null,true)
+   for(let j=0;j<57;j++)box(j%4?0xe9bf86:0xfff1ca,x+.86*Math.sin(j*17),-.393,1+.46*j,.54+.37*Math.cos(j),.013,.064,null,true)
+  }
+ }
+ if(model==='lighthouse'){
+  for(let j=0;j<12;j++){
+   const a=j*Math.PI/6
+   box(0x333a42,Math.cos(a)*1.26,11.36,Math.sin(a)*1.26,.065,2,.078)
+  }
+  for(let j=2;j<=8;j+=2.6){
+   box(0xeaddc6,0,j-.53,2.25-.075*j,.66,.108,.235)
+   box(0xa79c86,0,j,2.329-.075*j,.03,1,.03)
+  }
+ }
+}
+// Silhouettes and materials interpreted from the bundled field photographs.
+// Coordinates and viewing angles are compressed to fit the walking stage.
+function study8(model){
+ const {sin,cos,abs,PI}=Math
+ if(model==='field'){
+  // One continuous terrain instead of intersecting spheres.
+  const n=gl?74:32,b=gl?8:5
+  for(let j=0;j<9;j++)fir(-19+j*.81,0,-16+j*2.85,10+3.1*cos(j*1.7))
+  grid3(n,15*b,(k,j)=>{
+   const x=47*(k/n-.5),row=j/b,f=row%1
+   const ridge=Math.sin(f*PI)**.54
+   const contour=2.6*sin(.12*x+.21*row)+.013*x*x
+   return [x,.53*row+ridge*.83+.085*x+.21*sin(x*.25+row)+1.55,
+    6.2-2.28*row+contour*.43,row<8?0x557533:0x3f6131,
+    .28+ridge*(.83+.21*cos(.29*x+row)+.1*sin(16*k+3*j))]
+  },false,1)
+  return true
+ }
+ return false
+}
+// Regional detail 9
+// The curving channel remains visible between mudflats at low tide.
+// Tapered reed leaves and wind-bent plumes are batched in one mesh.
+function suncheon9(){
+ const {sin,cos}=Math
+ const P=[],C=[],I=[],color=new T.Color()
+ let seed=871
+ const rand=()=>((seed=seed*16807%2147483647)/2147483647)
+ const stem=(x,y,z,dx,h,w,col)=>{
+  const k=P.length/3
+  P.push(x-w,y,z,x+w,y,z,x+.36*dx-w*.74,y+h*.66,z+.014,x+.36*dx+w*.74,y+h*.66,z+.014,x+dx,y+h,z+.082)
+  color.set(col)
+  for(const f of [.45,.67,.83,1,1.29])C.push(color.r*f,color.g*f,color.b*f)
+  I.push(k,k+1,k+2,k+2,k+1,k+3,k+2,k+3,k+4)
+ }
+ for(const side of [-1,1]){
+  const edge=z=>lerp3(5.6*sin(z*.225-.7)+side*(2.48+.42*sin(z*.58)),curve(z)+side*(4.73+.76*sin(z*.41)),clamp3((z-4)/6,0,1))
+  const bed=z=>side*1.1*cos(z*.72)+.37*sin(z*1.62)
+  grid3(7,88,(k,j)=>{
+   const z=j-29,x=edge(z)+side*(k*2.16+bed(z)*.26)
+   return [x,k===0?-.66:k===1?-.27:-.12+.094*cos(j+k),z,k<2?0x90705a:0x978041,.84+.22*rand()]
+  },false,1)
+  for(let i=0;i<(gl?840:166);i++){
+   const z=rand()*84-26,x=edge(z)+side*(.91+rand()**2*10.2),y=-.43,h=(.57+rand()*1.4)*(.92+.23*sin(x*.78+z*.52))
+   const d=.27+.21*sin(z*.37)+rand()*.19
+   stem(x,y,z,d,h,.032,0xc79c56)
+   stem(x,y,z,-.14-rand()*.32,h*.78,.073,0x8c7c39)
+   stem(x,y,z,d+.2,h*.74,.058,0xb99545)
+   if(i%3)stem(x+.69*d,y+.83*h,z+.052,d*.6,h*.29,.058,i%2?0xe0bd83:0xf4dba2)
+  }
+ }
+ facets(P,C,I)
+}
+// Rows follow the side slopes and leave a narrow earthen furrow between
+// successive crowns. One indexed surface per side, including both end caps.
+function teaHedges9(){
+ const {sin,cos}=Math
+ for(const side of [-1,1]){
+  const n=gl?76:42,m=gl?30:20
+  grid3(n,m,(i,j)=>{
+   const z=11+i*50/n,u=j*5/m,f=u%1
+   const x=curve(z)+side*(4.07+u*1.46+.27*sin(.39*z+u*.22))
+   const crown=sin(Math.PI*f)**.48,end=Math.min(1,i*.45,(n-i)*.45)
+   const y=rolling(x,z)-.18+end*(.41+crown*(.57+.04*sin(i*3.7+j)))
+   return [x,y,z,u<1?0x729337:0x587731,.28+crown*(.71+.12*cos(3.9*i+2.3*j))]
+  },false,1)
+ }
+}
+
 function destination(p){
  const model=p.model
+ if(model==='reeds'){suncheon9();return}
+ if(model==='field')teaHedges9()
+ detail8(model)
+ if(study8(model))return
  if(['rock','cliffs','falls','crater'].includes(model)){
   if(model==='crater'){
    grid3(120,9,(k,j)=>{
@@ -570,7 +738,7 @@ function destination(p){
    for(let k=0;k<10;k++)box(0xa4774c,-Math.sin(t)*(k*.45+1.4),Math.cos(t)*(k*.45+1.4),0,1.28,.22,.11,blade,false,0,0,t)
   }
   spin.push(blade)
- }else if(model!=='flowers')landmark(p,D.name)
+ }else if(model!=='flowers')landmark(p,regionText8[D.slug][0])
  if(model==='lighthouse'){
   for(let k=0;k<22;k++){let a=k*2*pi/22;cyl(0x414b51,Math.cos(a)*1.91,10.79,Math.sin(a)*1.91,.034,.85,1,6)}
   cyl(0x414b51,0,11.21,0,2,.084,1,32)
@@ -626,11 +794,12 @@ function bakeHorizon(){
  skyLayer._sky=c
 }
 function assembleBatches(){
+ finishForks8()
  for(const {geo,lit,sample=-1,arr} of batches.values()){
   const mat=lit?new T.MeshBasicMaterial():new T.MeshStandardMaterial({roughness:.82,flatShading:false})
   stampMaterial(mat,sample);const m=new T.InstancedMesh(geo,mat,arr.length)
   arr.forEach(([tr,c],j)=>{m.setMatrixAt(j,tr);m.setColorAt(j,new T.Color(c))})
-  m.castShadow=m.receiveShadow=!lit;sc.add(m)
+  m.castShadow=m.receiveShadow=!lit;indexBatch8(m);sc.add(m)
  }
  batches.clear()
 }
@@ -688,12 +857,16 @@ function scene(idx){
  })
 }
 function render(t,menu,shoot,x,z,moving){
+ seals8.display(mode==='walk'&&!lensOpen&&!shoot&&!running6,t)
  if(menu)return
  const f=innerWidth/innerHeight,wx=curve(z)+x,h=heightAt(z),stride=Math.sin(walkPhase),bob=Math.cos(2*walkPhase)*stepRate
  const slope=(heightAt(z-1)-heightAt(z+1))*.5
+ visitor8(sc,z,t,15,52,!shoot&&!lensOpen)
  player.visible=!shoot&&!firstView;player.position.set(wx,h+.013,z);player.rotation.y=headingNow
  player.userData.stride(walkPhase,stepRate,slope*Math.cos(headingNow))
  spin.forEach(o=>o.rotation.z=t*.42)
+ const wave=sc.userData.water8?.map
+ if(wave)wave.offset.set(.043*t,.018*t)
  coins.forEach((o,j)=>{o.rotation.y=t*1.8+j;o.position.y=heightAt(o.position.z)+1.11+.08*Math.sin(t*3+j);o.visible=!lensOpen&&!shoot&&!taken[j]})
  cam.fov=f<.8?69:58
  if(shoot){
