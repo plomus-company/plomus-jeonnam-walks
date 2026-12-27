@@ -126,7 +126,7 @@ function fieldPanel6(course,playing=false){
 // Only the interval between actual animation callbacks is reported as FPS.
 // A WebGL render call submits commands, it does not time GPU completion.
 let lastKey7='',serial7=0
-function testKey7(course){return [course,budget.mode,innerWidth,innerHeight,...climate8].join('/')}
+function testKey7(course){return [course,budget.mode,innerWidth,innerHeight,steady22,...climate8].join('/')}
 function analyse7(samples){
  const p=(data,q)=>data.slice().sort((a,b)=>a-b)[Math.ceil(data.length*q)-1]
  const elapsed=[],cost=[],outside=[]
@@ -172,7 +172,7 @@ function bench6(course,runs=1){
  running6=true
  const key=testKey7(course),ticket=++serial7
  const panel=document.createElement('div'),samples=[]
- const oldView=capital6?first:firstView
+
  const oldRoute=capital6?route:i
  panel.className='meter6'
  panel.innerHTML='<span>3D · 10 s</span><button aria-label="Stop">×</button>'
@@ -190,13 +190,13 @@ function bench6(course,runs=1){
    running6=false;ui.style.display='';panel.remove()
    document.removeEventListener?.('visibilitychange',stopHidden)
    budget.last=budget.slow=budget.fast=budget.cost=0
-   if(capital6){first=oldView;home(oldRoute)}else{firstView=oldView;menu(oldRoute)}
+   menu(oldRoute)
    if(cancel)return
    const valid=history.filter(Boolean)
    const stable=valid.filter(a=>!a.sparse).sort((a,b)=>a.fps-b.fps)
    const complete=stable.length===runs
    const r=stable[Math.floor(stable.length/2)]||valid[0]
-   report8={build:'KW2.1-30m',startup:{...timing21,requested:undefined},validRuns:stable.length,complete,atLeast30:complete&&valid.every(a=>a.fps>=30),atLeast60:complete&&valid.every(a=>a.fps>=60),region:D.slug,course,place:field6[course].name,engine:gl?'WebGL2':'CPU',size,window:[innerWidth,innerHeight],quality:budget.tier,climate:[...climate8],durationMs:performance.now()-startTime,history,
+   report8={build:'KW2.2-POV',view:'first-person',steady:steady22,startup:{...timing21,requested:undefined},validRuns:stable.length,complete,atLeast30:complete&&valid.every(a=>a.fps>=30),atLeast60:complete&&valid.every(a=>a.fps>=60),region:D.slug,course,place:field6[course].name,engine:gl?'WebGL2':'CPU',size,window:[innerWidth,innerHeight],quality:budget.tier,climate:[...climate8],durationMs:performance.now()-startTime,history,
     platform:/iPhone|iPad/.test(navigator.userAgent)?'iOS':/Android/.test(navigator.userAgent)?'Android':/Macintosh/.test(navigator.userAgent)?'Mac':/Linux/.test(navigator.userAgent)?'Linux':'Other',
     navigationMs:performance.getEntriesByType?.('navigation')[0]?.domContentLoadedEventEnd||null}
    lastKey7=key;last6=format7(r,course,size)
@@ -231,8 +231,7 @@ function bench6(course,runs=1){
    const next=Math.ceil(10-s)
    if(seconds!==next){seconds=next;panel.querySelector('span').textContent=(gl?'WebGL 2':'CPU')+' · '+(pass+1)+'/'+runs+' · '+next+' s'}
    const begin=performance.now()
-   if(capital6){first=s>=5;elapsed=s;step=s*6;walking=true;pz=end+span*(1-s*.087);px=0;camera();draw()}
-   else{firstView=s>=5;walkPhase=s*6;stepRate=1;render(s,false,false,0,55-s*3.76,true)}
+   walkPhase=s*6;stepRate=1;render(s,false,false,0,55-s*3.76,true)
    if(s>=1)samples.push({begin,draw:performance.now()-begin})
    requestAnimationFrame(measureFrame)
  }
@@ -395,10 +394,7 @@ function excursion8(course,kind){
  const initial=capital6?route:i
  if(capital6){clean();makeScene(course);document.body.className='play';sky.style.background='linear-gradient('+colors[route][0]+','+colors[route][1]+' 62%)'}else scene(course)
  mode='ride';ui.style.display='none';cv.style.visibility='visible'
- const actor=capital6?hero:player
- actor.visible=false
- if(capital6){star.visible=hoop.visible=false}else coins.forEach(o=>o.visible=false)
- if(sc.userData.guest)sc.userData.guest.visible=false
+ coins.forEach(o=>o.visible=false)
  const ride=new T.Group();sc.add(ride)
  const part=(c,x,y,z,w,h,d,r=0)=>{
   const obj=new T.Mesh(new T.BoxGeometry(w,h,d),new T.MeshLambertMaterial({color:c}))
@@ -456,11 +452,11 @@ function excursion8(course,kind){
   if(progress>=1)return stop()
   const z=capital6?end+span*(1-progress):56-42*progress
   const x=capital6?0:curve(z),y=capital6?0:heightAt(z),w=kind===3
-  const ground=kind===2?y+7+7*Math.sin(progress*Math.PI):w?1.18+.07*Math.sin(s*1.9):y+1.57+.016*Math.sin(s*7)
+  const ground=kind===2?y+7+7*Math.sin(progress*Math.PI):w?1.18+(steady22?0:.036*Math.sin(s*1.9)):y+1.57+(steady22?0:.009*Math.sin(s*7))
   cam.position.set(x+(w?8.5:0),ground,z)
   cam.fov=68;cam.zoom=1;cam.aspect=innerWidth/innerHeight
   const yaw=capital6?0:Math.atan2(x-curve(z-2),2)
-  cam.rotation.set(kind===2?-.35:w?-.042:-.12,yaw,w?.022*Math.sin(s*1.4):0,'YXZ')
+  cam.rotation.set(kind===2?-.35:w?-.042:-.12,yaw,w&&!steady22?.012*Math.sin(s*1.4):0,'YXZ')
   ride.position.copy(cam.position);ride.quaternion.copy(cam.quaternion)
   cam.rotation.y+=pan
   cam.updateProjectionMatrix();cam.updateMatrixWorld()
@@ -543,34 +539,25 @@ function air8(world,camera){
  const n=[96,216,360][budget.tier],speed=[0,.66,8,1.35,1][fx]
  m.position.copy(camera.position)
  for(let j=0;j<n;j++)p.setXYZ(j,((j*37.211)%24)-12+Math.sin(j+t*.9),8-((j*4.2+t*speed)%12),((j*19.854)%26)-13)
- p.needsUpdate=true;g.setDrawRange(0,n)
+ p.clearUpdateRanges();p.addUpdateRange(0,n*3);p.needsUpdate=true;g.setDrawRange(0,n)
 }
-// A pass-by hiker walks alongside the path at a fixed pace, turns back and
-// stops for a moment at each viewpoint. Keep the lightest devices clear.
-function visitor8(world,viewer,t,near,far,visible){
- let npc=world.userData.guest
- if(!gl||budget.tier===0||!visible){if(npc)npc.visible=false;return}
- const length=far-near,period=length/1.22+3,cycle=t%(period*2)
- const forward=cycle<period,u=cycle%period,delta=Math.min(u*1.22,length),z=forward?near+delta:far-delta
- const x=capital6?2.96:curve(z)+2.37
- if(Math.abs(z-viewer)>18||Math.abs(z-viewer)<1.35){if(npc)npc.visible=false;return}
- if(!npc){
-  npc=world.userData.guest=expeditionWalker(world,[0x237888,0xfaba6b,0x68422e])
-  npc.scale.setScalar(.94)
- }
- npc.visible=true;npc.position.set(x,capital6?.01:heightAt(z)+.02,z)
- const slope=capital6?0:(heightAt(z-.5)-heightAt(z+.5))
- npc.rotation.y=(forward?Math.PI:0)+(capital6?0:Math.atan(curve(z+.5)-curve(z-.5)))+Math.PI*Math.min(1,Math.max(0,u-period+1))
- npc.userData.stride(delta*4.32,Math.min(1,(length-delta)*4),forward?-slope:slope)
-}
-
 function drawWithBudget(world,camera,drawScene){
  if(lost8)return
  if(budget.rescale){budget.rescale=false;resize()}
  const start=typeof performance==='undefined'?0:performance.now()
  if(world===sc)air8(world,camera)
  prepareSurfaces(world,camera)
- if(gl&&world===sc)reduce8(world,camera,gl.shadowMap.needsUpdate)
+ if(gl&&world===sc){
+  camera.updateMatrixWorld()
+  const stamp=world.userData.view22??={view:new T.Matrix4(),projection:new T.Matrix4()}
+  const full=gl.shadowMap.needsUpdate
+  if(full||!stamp.valid||stamp.tier!==budget.tier||stamp.height!==cv.height||
+     !stamp.view.equals(camera.matrixWorld)||!stamp.projection.equals(camera.projectionMatrix)){
+   reduce8(world,camera,full)
+   stamp.valid=!full;stamp.view.copy(camera.matrixWorld);stamp.projection.copy(camera.projectionMatrix)
+   stamp.tier=budget.tier;stamp.height=cv.height
+  }
+ }
  drawScene()
  if(world===sc&&mode==='walk'&&timing21.requested!=null&&!running6){
   timing21.firstWalkMs=Math.round(performance.now()-timing21.requested);timing21.requested=null
@@ -641,7 +628,28 @@ function stampMaterial(m,index){
  m.roughness=[.78,.66,.93,.93,.84,.83,.82,.65,.58,.94,.23,.21,.6,.82,.58,.95][index]
  if(m.isMeshStandardMaterial){
   m.metalness=index===10?.27:index===11?.16:0
-  if(index!==10){m.bumpMap=tex;m.bumpScale=[.024,.014,.032,.018,.088,.095,.033,.012,.04,.013,0,.08,.004,.002,.003,.022][index]}
+  if(index!==10&&(budget.tier>0||index===11)){m.bumpMap=tex;m.bumpScale=[.024,.014,.032,.018,.088,.095,.033,.012,.04,.013,0,.08,.004,.002,.003,.022][index]}
+  // Preserve porous stone and timber grain under glancing light. A single
+  // shared linear-space texture is derived per material, never per object.
+  if(budget.tier>0&&[0,1,4,5,6,7,8].includes(index)){
+   if(!tex.userData.micro22){
+    const luminance=surfaceTiles[index].levels[0],data=new Uint8Array(128*128)
+    for(let y=0;y<128;y++)for(let x=0;x<128;x++){
+     const i=y*512+2*x
+     const value=(luminance[i]+luminance[i+1]+luminance[i+256]+luminance[i+257])*.25
+     data[y*128+x]=Math.min(255,Math.max(110,218+(135-value)*.86))
+    }
+    // Three uses the green channel for roughness, so supply RG data.
+    const rg=new Uint8Array(data.length*2)
+    for(let i=0;i<data.length;i++)rg[2*i+1]=data[i]
+    const rough=new T.DataTexture(rg,128,128,T.RGFormat)
+    rough.flipY=true;rough.wrapS=rough.wrapT=T.RepeatWrapping;rough.generateMipmaps=true
+    rough.minFilter=T.LinearMipmapLinearFilter;rough.magFilter=T.LinearFilter
+    rough.userData.shared=true;rough.needsUpdate=true;tex.userData.micro22=rough
+   }
+   m.roughnessMap=tex.userData.micro22
+   m.roughness=Math.min(1,m.roughness*1.10)
+  }
   if(index===10||index===11){m.emissive.set(index===10?0x192329:0x0d2831);m.emissiveIntensity=.45}
  }
  m.needsUpdate=true
@@ -706,40 +714,16 @@ function prepareSurfaces(world,camera){
     if(!budget.tier&&s.position.distanceToSquared(camera.position)>2600&&n%2===1&&s.id%2)continue
     mesh.setMatrixAt(n++,forestMatrix.compose(s.position,camera.quaternion,s.scale))
    }
-   mesh.count=n;mesh.frustumCulled=false;mesh.instanceMatrix.needsUpdate=true
-  }
- }
-}
-// Only fuse rigid trim attached to the same joint. Leave swappable fabrics
-// and the articulated rig independent.
-function mergeAccessories(node){
- const parts=node.children.filter(o=>o.isMesh&&o.material.userData.sample===-1&&!o.material.transparent)
- if(parts.length>1){
-  const v=[],n=[],c=[],i=[]
-  for(let o of parts){
-   const g=o.geometry,p=g.attributes.position,nn=g.attributes.normal,offset=v.length/3,col=o.material.color
-   o.updateMatrix()
-   const a=new T.Vector3()
-   for(let j=0;j<p.count;j++){
-    a.fromBufferAttribute(p,j).applyMatrix4(o.matrix);v.push(a.x,a.y,a.z)
-    a.fromBufferAttribute(nn,j).transformDirection(o.matrix);n.push(a.x,a.y,a.z)
-    c.push(col.r,col.g,col.b)
+   mesh.count=n;mesh.frustumCulled=false
+   if(n){
+    const a=mesh.instanceMatrix
+    a.clearUpdateRanges();a.addUpdateRange(0,n*16);a.needsUpdate=true
    }
-   for(let j=0;j<(g.index?.count||p.count);j++)i.push(offset+(g.index?g.index.getX(j):j))
-   node.remove(o);g.dispose()
   }
-  const geo=new T.BufferGeometry()
-  for(let [key,arr] of [['position',v],['normal',n],['color',c]])geo.setAttribute(key,new T.Float32BufferAttribute(arr,3))
-  geo.setIndex(i)
-  const trim=new T.Mesh(geo,new T.MeshStandardMaterial({vertexColors:true,roughness:.67}))
-  trim.receiveShadow=true;node.add(trim)
  }
- for(let q of node.children)if(q.isGroup)mergeAccessories(q)
 }
-
-
 let cv=document.querySelector('canvas');const v=(...x)=>new T.Vector3(...x),cam=new T.PerspectiveCamera(51,1,.1,250)
-let gl,ctx,sc,night,dusk,player,coins,legs,arms,clock=0,seed,spin=[],base,acc,grad
+let gl,ctx,sc,night,dusk,coins,clock=0,seed,spin=[],base,acc,grad
 const pi=Math.PI,R=()=>((seed=seed*16807%2147483647)/2147483647),pick=a=>a[Math.floor(R()*a.length)]
 try{gl=renderer8(cv)}catch{gl=null}
 if(!gl){
