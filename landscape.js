@@ -147,6 +147,26 @@ function format7(r,course,size){
  const line3=L6('중앙값  처리 ','Median  CPU ','中央値  処理 ','中位数  处理 ')+r.draw.toFixed(1)+' ms  ·  '+L6('그 외 ','Other ','その他 ','其他 ')+r.gap.toFixed(1)+' ms'
  return [line1,line2,line3,r.sparse?L6('측정 간격이 불안정합니다. 화면을 켜 둔 채 다시 측정하세요.','Irregular timing. Keep the tab active and retest.','測定が不安定です。画面を開いたまま再測定してください。','间隔不稳定，请保持页面开启并重试。'):''].filter(Boolean).join('\n')
 }
+// Navigation and click-to-render are distinct. A cached resource may report 0.
+// No network collection. A user can explicitly save the JSON locally.
+const timing21={menuMs:null,firstWalkMs:null,firstCourse:null,requested:null,initialBytes:null,cachedOrUnknown:null}
+function menuReady21(){
+ if(typeof performance==='undefined'||document.hidden)return
+ requestAnimationFrame(()=>requestAnimationFrame(()=>{
+  if(document.hidden||!performance.getEntriesByType)return
+  timing21.menuMs=Math.round(performance.now())
+  const entries=['navigation','resource'].flatMap(name=>performance.getEntriesByType(name)||[])
+  if(entries.length&&entries.every(e=>Number.isFinite(e.transferSize))){
+   timing21.initialBytes=entries.reduce((n,e)=>n+e.transferSize,0)
+   timing21.cachedOrUnknown=entries.filter(e=>!e.transferSize).length
+  }
+ }))
+}
+function beginWalk21(course){
+ if(timing21.firstWalkMs==null&&typeof performance!=='undefined'&&!document.hidden){
+  timing21.requested=performance.now();timing21.firstCourse=course
+ }
+}
 function bench6(course,runs=1){
  if(running6)return
  running6=true
@@ -176,10 +196,12 @@ function bench6(course,runs=1){
    const stable=valid.filter(a=>!a.sparse).sort((a,b)=>a.fps-b.fps)
    const complete=stable.length===runs
    const r=stable[Math.floor(stable.length/2)]||valid[0]
-   report8={build:'KW2-30m',validRuns:stable.length,complete,atLeast30:complete&&valid.every(a=>a.fps>=30),atLeast60:complete&&valid.every(a=>a.fps>=60),region:D.slug,course,place:field6[course].name,engine:gl?'WebGL2':'CPU',size,window:[innerWidth,innerHeight],quality:budget.tier,climate:[...climate8],durationMs:performance.now()-startTime,history,
+   report8={build:'KW2.1-30m',startup:{...timing21,requested:undefined},validRuns:stable.length,complete,atLeast30:complete&&valid.every(a=>a.fps>=30),atLeast60:complete&&valid.every(a=>a.fps>=60),region:D.slug,course,place:field6[course].name,engine:gl?'WebGL2':'CPU',size,window:[innerWidth,innerHeight],quality:budget.tier,climate:[...climate8],durationMs:performance.now()-startTime,history,
     platform:/iPhone|iPad/.test(navigator.userAgent)?'iOS':/Android/.test(navigator.userAgent)?'Android':/Macintosh/.test(navigator.userAgent)?'Mac':/Linux/.test(navigator.userAgent)?'Linux':'Other',
     navigationMs:performance.getEntriesByType?.('navigation')[0]?.domContentLoadedEventEnd||null}
    lastKey7=key;last6=format7(r,course,size)
+   if(timing21.menuMs!=null)last6+='\n'+L6('메뉴','Menu','メニュー','菜单')+' '+timing21.menuMs+' ms'
+   if(timing21.firstWalkMs!=null)last6+=' · '+L6('첫 산책 준비','First scene','初回描画','首次绘制')+' '+timing21.firstWalkMs+' ms'
    if(runs>1)last6+='\n'+L6('유효 구간','Valid runs','有効区間','有效次数')+' '+stable.length+'/'+runs+' · '+(stable.length?L6('중앙 구간 표시','Median run','中央の結果','中位结果'):L6('판정 보류','Inconclusive','判定保留','暂不判定'))+'\n'+history.slice(-3).map(a=>a?a.fps.toFixed(1):'—').join(' / ')+' FPS'
 
    if(complete&&r&&budget.mode===0&&budget.tier>0&&r.fps<(gl?28:23)&&(gl||r.draw>=24)){
@@ -197,7 +219,12 @@ function bench6(course,runs=1){
    started??=t
    const s=(t-started)*.001
    if(s>=10){
-    history.push(analyse7(samples));samples.length=0
+    const segment=analyse7(samples)
+    if(segment){
+     segment.spanMs=samples[samples.length-1].begin-samples[0].begin
+     if(segment.spanMs<8500||s>10.5)segment.sparse=true
+    }
+    history.push(segment);samples.length=0
     if(++pass===runs){finish(false);return}
     started=null;requestAnimationFrame(measureFrame);return
    }
@@ -255,34 +282,88 @@ function indexBatch8(m){
  m.instanceMatrix.setUsage(T.DynamicDrawUsage);m.instanceColor.setUsage(T.DynamicDrawUsage)
 }
 const view8=new T.Frustum(),pv8=new T.Matrix4()
+// Mobile: keep the same slot for each visible instance until it leaves the view.
+// The source buffers are immutable. Shadow passes restore the original ordering.
 function reduce8(world,camera,full){
  camera.updateMatrixWorld()
  view8.setFromProjectionMatrix(pv8.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
- let total=0,shown=0
+ let total=0,shown=0,uploadBytes=0
  const threshold=budget.tier===2?0:(budget.tier===0?1.7:.62)**2/(cv.height*camera.projectionMatrix.elements[5])**2
  for(const m of world.children){
   const d=m.userData.fixed8
   if(!d)continue
-  const {spheres,indices,transforms,colors}=d
-  let n=0,changed=false
-  for(let j=0;j<spheres.length;j++){
-   const s=spheres[j]
-   if(!full&&(!view8.intersectsSphere(s)||s.radius*s.radius<threshold*s.center.distanceToSquared(camera.position)))continue
-   if(indices[n]!==j){
-    indices[n]=j;changed=true
-    for(let i=0;i<16;i++)m.instanceMatrix.array[n*16+i]=transforms[j*16+i]
-    for(let i=0;i<3;i++)m.instanceColor.array[n*3+i]=colors[j*3+i]
-   }
-   n++
+  const {spheres,indices,transforms,colors}=d,len=spheres.length
+  const slot=d.slot??=indices.slice(),pending=d.pending??=new Int32Array(len)
+  let n=m.count,added=0,lo=len,hi=-1
+  function write(at,j){
+   slot[j]=at;indices[at]=j
+   for(let k=0;k<16;k++)m.instanceMatrix.array[at*16+k]=transforms[j*16+k]
+   for(let k=0;k<3;k++)m.instanceColor.array[at*3+k]=colors[j*3+k]
+   lo=Math.min(lo,at);hi=Math.max(hi,at)
   }
-  if(changed){
+  if(full){
+   for(let j=0;j<len;j++)if(slot[j]!==j)write(j,j)
+   n=len
+  }else{
+   for(let j=0;j<len;j++){
+    const s=spheres[j],at=slot[j]
+    if(view8.intersectsSphere(s)&&s.radius*s.radius>=threshold*s.center.distanceToSquared(camera.position)){
+     if(at<0)pending[added++]=j
+    }else if(at>=0){
+     slot[j]=-1
+     if(at!==--n)write(at,indices[n])
+    }
+   }
+   for(let k=0;k<added;k++)write(n++,pending[k])
+  }
+  if(hi>=0){
    for(const a of [m.instanceMatrix,m.instanceColor]){
-    a.clearUpdateRanges();a.addUpdateRange(0,n*a.itemSize);a.needsUpdate=true
+    // Unconsumed ranges can remain if the renderer skipped an entire mesh.
+    const deferred=a.updateRanges.length>0,from=deferred?0:lo,to=deferred?len:hi+1
+    a.clearUpdateRanges();a.addUpdateRange(from*a.itemSize,(to-from)*a.itemSize);a.needsUpdate=true
+    uploadBytes+=(to-from)*a.itemSize*4
    }
   }
-  m.count=n;total+=spheres.length;shown+=n
+  m.count=n;total+=len;shown+=n
  }
- world.userData.stats8={total,shown}
+ world.userData.stats8={total,shown,uploadBytes}
+}
+// Combine small, stationary terrain patches only inside the same spatial cell.
+// Keep individual animated surfaces, instanced objects, water and the DSM intact.
+function groupGround21(world){
+ const groups=new Map()
+ let before=0,saved=0
+ for(const o of world.children){
+  const p=o.userData.surface,g=o.geometry,m=o.material
+  if(p===undefined||p===21||o.userData.terrain6!==undefined||!o.isMesh||!o.visible||
+    m.transparent||!g.index||g.attributes.position.count>1000||!g.boundingSphere||
+    o.position.lengthSq()||o.quaternion.w!==1||o.scale.x!==1||o.scale.y!==1||o.scale.z!==1)continue
+  const c=g.boundingSphere.center
+  const key=[p,m.type,m.roughness,m.metalness,m.flatShading,m.color.getHex(),m.side,m.map?.id,o.receiveShadow,o.castShadow,Math.floor(c.x/16),Math.floor(c.z/16),Object.keys(g.attributes)].join('/')
+  if(!groups.has(key))groups.set(key,[])
+  groups.get(key).push(o);before++
+ }
+ for(const items of groups.values()){
+  if(items.length<2)continue
+  const a=items[0],g=new T.BufferGeometry(),count=items.reduce((s,o)=>s+o.geometry.attributes.position.count,0)
+  if(count>65534)continue
+  for(const [key,attribute] of Object.entries(a.geometry.attributes)){
+   const data=new Float32Array(count*attribute.itemSize)
+   let i=0
+   for(const o of items){const v=o.geometry.attributes[key].array;data.set(v,i);i+=v.length}
+   g.setAttribute(key,new T.BufferAttribute(data,attribute.itemSize))
+  }
+  const indices=new Uint16Array(items.reduce((s,o)=>s+o.geometry.index.count,0))
+  let i=0,offset=0
+  for(const o of items){
+   for(const j of o.geometry.index.array)indices[i++]=j+offset
+   offset+=o.geometry.attributes.position.count
+   o.geometry.dispose()
+   if(o!==a){world.remove(o);o.material.dispose();saved++}
+  }
+  g.setIndex(new T.BufferAttribute(indices,1));g.computeBoundingSphere();a.geometry=g
+ }
+ world.userData.ground21={before,after:before-saved}
 }
 let lost8=false
 function renderer8(canvas){
@@ -491,6 +572,9 @@ function drawWithBudget(world,camera,drawScene){
  prepareSurfaces(world,camera)
  if(gl&&world===sc)reduce8(world,camera,gl.shadowMap.needsUpdate)
  drawScene()
+ if(world===sc&&mode==='walk'&&timing21.requested!=null&&!running6){
+  timing21.firstWalkMs=Math.round(performance.now()-timing21.requested);timing21.requested=null
+ }
  if(start)sampleBudget(start,performance.now()-start)
 }
 function qualityControl(button,languageIndex=0){
@@ -605,6 +689,7 @@ function groupCrowns(world){
 const forestMatrix=new T.Matrix4(),forestView=new T.Matrix4(),forestFrustum=new T.Frustum(),forestSphere=new T.Sphere()
 function prepareSurfaces(world,camera){
  if(!gl)return
+ if(world===sc&&!world.userData.ground21)groupGround21(world)
  if(!world.userData.crownGroups)groupCrowns(world)
  if(surfaceTiles.length===16&&!world.userData.pbrReady){
   world.traverse(o=>{let m=o.material;if(m?.userData?.sample>=0)stampMaterial(m,m.userData.sample)})

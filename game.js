@@ -106,6 +106,7 @@ function viewpoint(){
 }
 function release(){joystick=[0,0];keys={};pan=null;hold=0;if($('#stickDot'))$('#stickDot').style.transform='none'}
 function play(){
+ beginWalk21(i)
  lensOpen=false;lensZoom=1
  mode='walk';scene(i);seals8.seal(i);cv.style.visibility='visible';ui.className='walk';taken=[false,false,false];release()
  go=false;x=0;z=56;miss=false;dirty=true;stepCount=0
@@ -355,6 +356,6 @@ const seals8=(()=>{
  return {link,open,seal,update,display,receive}
 })()
 
-readSurfaces();menu(0);requestAnimationFrame(loop)
+readSurfaces();menu(0);menuReady21();requestAnimationFrame(loop)
 
 seals8.receive()
